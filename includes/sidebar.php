@@ -41,6 +41,10 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
       <span class="nav-icon">📦</span>
       <span>Warehouse Stock</span>
     </a>
+    <a href="<?= APP_URL ?>/modules/warehouses/index.php" class="nav-link <?= ($current_dir === 'warehouses') ? 'active' : '' ?>">
+      <span class="nav-icon">🏬</span>
+      <span>Warehouse Master</span>
+    </a>
     <a href="<?= APP_URL ?>/modules/inventory/ledger.php" class="nav-link <?= ($current_page === 'ledger.php') ? 'active' : '' ?>">
       <span class="nav-icon">📑</span>
       <span>Stock Ledger</span>
@@ -66,6 +70,13 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
     </a>
     <?php endif; ?>
 
+    <?php if (has_permission('parties', 'view')): ?>
+    <a href="<?= APP_URL ?>/modules/parties/index.php" class="nav-link <?= ($current_dir === 'parties') ? 'active' : '' ?>">
+      <span class="nav-icon">👥</span>
+      <span>Suppliers & Customers</span>
+    </a>
+    <?php endif; ?>
+
     <?php if (has_permission('purchases', 'view')): ?>
     <a href="<?= APP_URL ?>/modules/purchases/index.php" class="nav-link <?= ($current_dir === 'purchases') ? 'active' : '' ?>">
       <span class="nav-icon">🛒</span>
@@ -80,7 +91,39 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
     </a>
     <?php endif; ?>
 
+    <div class="nav-section-title">HR & Payroll</div>
+    <?php if (has_permission('staff', 'view')): ?>
+    <a href="<?= APP_URL ?>/modules/staff/index.php" class="nav-link <?= ($current_dir === 'staff') ? 'active' : '' ?>">
+      <span class="nav-icon">👷</span>
+      <span>Staff Directory</span>
+    </a>
+    <a href="<?= APP_URL ?>/modules/departments/index.php" class="nav-link <?= ($current_dir === 'departments') ? 'active' : '' ?>">
+      <span class="nav-icon">🏢</span>
+      <span>Departments</span>
+    </a>
+    <?php endif; ?>
+    <?php if (has_permission('payroll', 'view')): ?>
+    <a href="<?= APP_URL ?>/modules/payroll/index.php" class="nav-link <?= ($current_dir === 'payroll') ? 'active' : '' ?>">
+      <span class="nav-icon">💵</span>
+      <span>Payroll Management</span>
+    </a>
+    <?php endif; ?>
+
     <div class="nav-section-title">Finance & Reports</div>
+    <?php if (has_permission('expenses', 'view')): ?>
+    <a href="<?= APP_URL ?>/modules/expenses/index.php" class="nav-link <?= ($current_dir === 'expenses') ? 'active' : '' ?>">
+      <span class="nav-icon">🧾</span>
+      <span>Expense Management</span>
+    </a>
+    <?php endif; ?>
+
+    <?php if (has_permission('payments', 'view') || has_permission('parties', 'view') || has_permission('accounts', 'view')): ?>
+    <a href="<?= APP_URL ?>/modules/payments/index.php" class="nav-link <?= ($current_dir === 'payments') ? 'active' : '' ?>">
+      <span class="nav-icon">💸</span>
+      <span>Payments & Receipts</span>
+    </a>
+    <?php endif; ?>
+
     <?php if (has_permission('accounts', 'view')): ?>
     <a href="<?= APP_URL ?>/modules/accounts/index.php" class="nav-link <?= ($current_dir === 'accounts') ? 'active' : '' ?>">
       <span class="nav-icon">💳</span>
@@ -97,6 +140,14 @@ $current_dir = basename(dirname($_SERVER['PHP_SELF']));
 
     <?php if (has_permission('settings', 'manage')): ?>
     <div class="nav-section-title">System</div>
+    <a href="<?= APP_URL ?>/modules/companies/index.php" class="nav-link <?= ($current_dir === 'companies') ? 'active' : '' ?>">
+      <span class="nav-icon">🏢</span>
+      <span>Companies</span>
+    </a>
+    <a href="<?= APP_URL ?>/modules/branches/index.php" class="nav-link <?= ($current_dir === 'branches') ? 'active' : '' ?>">
+      <span class="nav-icon">📍</span>
+      <span>Branches & Plants</span>
+    </a>
     <a href="<?= APP_URL ?>/modules/settings/index.php" class="nav-link <?= ($current_dir === 'settings') ? 'active' : '' ?>">
       <span class="nav-icon">⚙️</span>
       <span>Settings & Roles</span>

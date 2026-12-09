@@ -1,0 +1,21 @@
+# Environment & Credentials
+*.env
+*.env.local
+
+# Backups & Archives
+*.zip
+*.tar.gz
+*.bak
+*.sql.gz
+
+# Logs & Cache
+*.log
+scratch/
+tests/check_*.php
+tests/test_*.php
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

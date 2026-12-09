@@ -22,7 +22,10 @@
         <span class="user-name"><?= e($current_user['full_name'] ?? 'User') ?></span>
         <span class="user-role"><?= e($current_user['role_name'] ?? 'Role') ?></span>
       </div>
-      <a href="<?= APP_URL ?>/logout.php" class="btn btn-sm btn-secondary" title="Logout" style="margin-left: 0.5rem;">
+      <a href="<?= APP_URL ?>/change_password.php" class="btn btn-sm btn-secondary" title="Change Password" style="margin-left: 0.5rem; font-size: 0.75rem; padding: 0.25rem 0.6rem;">
+        🔑 Password
+      </a>
+      <a href="<?= APP_URL ?>/logout.php" class="btn btn-sm btn-secondary" title="Logout" style="margin-left: 0.25rem; font-size: 0.75rem; padding: 0.25rem 0.6rem;">
         Logout
       </a>
     </div>

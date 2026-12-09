@@ -27,3 +27,7 @@ function log_audit($module, $action, $record_id = null, $details = null) {
         error_log("Audit log failed: " . $e->getMessage());
     }
 }
+
+function audit_log($action, $details = null, $module = 'general', $record_id = null) {
+    log_audit($module, $action, $record_id, $details);
+}

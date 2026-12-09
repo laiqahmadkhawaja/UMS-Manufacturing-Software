@@ -1,9 +1,11 @@
 <?php
 $page_title = 'Create Bill of Materials';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('bom', 'create');
 
@@ -32,9 +34,11 @@ $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     validate_csrf_request();
 
+    $custom_bom_num = trim($_POST['bom_number'] ?? '');
     $output_item_id = (int)($_POST['output_item_id'] ?? 0);
     $output_qty     = (float)($_POST['output_qty'] ?? 1);
     $bom_version    = trim($_POST['bom_version'] ?? '1.0');
+    $status         = in_array($_POST['status'] ?? 'active', ['active', 'draft']) ? $_POST['status'] : 'active';
     $routing        = trim($_POST['routing_instructions'] ?? '');
     $labour_est     = (float)($_POST['labour_cost_estimate'] ?? 0);
     $machine_est    = (float)($_POST['machine_cost_estimate'] ?? 0);
@@ -55,9 +59,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $uStmt = $db->prepare("SELECT base_unit_id, item_code FROM items WHERE id = ?");
             $uStmt->execute([$output_item_id]);
             $outItem = $uStmt->fetch();
+            if (!$outItem) {
+                throw new Exception("Selected output product could not be found.");
+            }
             $out_unit_id = $outItem['base_unit_id'];
 
-            $bom_number = 'BOM-' . strtoupper($outItem['item_code']) . '-V' . str_replace('.', '', $bom_version);
+            if (!empty($custom_bom_num)) {
+                $chkStmt = $db->prepare("SELECT id FROM boms WHERE company_id = ? AND bom_number = ?");
+                $chkStmt->execute([$company_id, $custom_bom_num]);
+                if ($chkStmt->fetch()) {
+                    throw new Exception("BOM Number '{$custom_bom_num}' already exists. Please choose a different number.");
+                }
+                $bom_number = $custom_bom_num;
+            } else {
+                $base_code = 'BOM-' . strtoupper($outItem['item_code']) . '-V' . str_replace('.', '', $bom_version);
+                $bom_number = $base_code;
+                $suffix = 2;
+                while (true) {
+                    $chkStmt = $db->prepare("SELECT id FROM boms WHERE company_id = ? AND bom_number = ?");
+                    $chkStmt->execute([$company_id, $bom_number]);
+                    if (!$chkStmt->fetch()) {
+                        break;
+                    }
+                    $bom_number = $base_code . '-' . sprintf('%02d', $suffix);
+                    $suffix++;
+                }
+            }
 
             // Calculate component total
             $total_material_cost = 0.0;
@@ -100,12 +127,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     company_id, bom_number, output_item_id, output_qty, output_unit_id,
                     bom_version, routing_instructions, labour_cost_estimate, machine_cost_estimate,
                     overhead_cost_estimate, total_estimated_cost, status, created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NOW())
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ");
             $insertBOM->execute([
                 $company_id, $bom_number, $output_item_id, $output_qty, $out_unit_id,
                 $bom_version, $routing, $labour_est, $machine_est,
-                $overhead_est, $grand_est_cost, current_user()['id']
+                $overhead_est, $grand_est_cost, $status, current_user()['id']
             ]);
             $bom_id = $db->lastInsertId();
 
@@ -122,14 +149,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             log_audit('bom', 'create', $bom_id, "Created BOM {$bom_number} with " . count($components_to_insert) . " components");
             set_flash('success', "BOM {$bom_number} created successfully.");
-            header("Location: " . APP_URL . "/modules/bom/view.php?id=" . $bom_id);
-            exit;
+            redirect(APP_URL . "/modules/bom/view.php?id=" . $bom_id);
+        } catch (PDOException $e) {
+            $db->rollBack();
+            if ($e->getCode() == 23000 || strpos($e->getMessage(), 'Duplicate entry') !== false) {
+                $errors[] = "A Bill of Materials with number '{$bom_number}' already exists. Please choose a different BOM number or version.";
+            } else {
+                $errors[] = "Database error: " . $e->getMessage();
+            }
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Error saving BOM: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -160,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <h2 class="card-title">1. Header & Output Product</h2>
     </div>
     <div class="card-body">
-      <div class="form-row form-row-3">
+      <div class="form-row form-row-2">
         <div class="form-group">
           <label class="form-label" for="output_item_id">Manufactured Product <span style="color:var(--danger)">*</span></label>
           <select id="output_item_id" name="output_item_id" class="form-select" required>
@@ -174,6 +209,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <div class="form-group">
+          <label class="form-label" for="bom_number">BOM Reference # <small style="color:var(--text-muted)">(Optional - auto-generated if blank)</small></label>
+          <input type="text" id="bom_number" name="bom_number" class="form-control" value="<?= e($_POST['bom_number'] ?? '') ?>" placeholder="e.g. BOM-PROD-V1">
+        </div>
+      </div>
+
+      <div class="form-row form-row-3">
+        <div class="form-group">
           <label class="form-label" for="output_qty">Batch Output Quantity <span style="color:var(--danger)">*</span></label>
           <input type="number" step="0.0001" min="0.0001" id="output_qty" name="output_qty" class="form-control" value="<?= e($_POST['output_qty'] ?? '1') ?>" required>
         </div>
@@ -181,6 +223,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-group">
           <label class="form-label" for="bom_version">BOM Version</label>
           <input type="text" id="bom_version" name="bom_version" class="form-control" value="<?= e($_POST['bom_version'] ?? '1.0') ?>" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="status">Recipe Status / Save Choice</label>
+          <select id="status" name="status" class="form-select">
+            <option value="active" <?= (($_POST['status'] ?? 'active') === 'active') ? 'selected' : '' ?>>Active (Save as Approved Production Recipe)</option>
+            <option value="draft" <?= (($_POST['status'] ?? '') === 'draft') ? 'selected' : '' ?>>Draft / Trial (Do Not Save to Active Production Catalog)</option>
+          </select>
         </div>
       </div>
     </div>

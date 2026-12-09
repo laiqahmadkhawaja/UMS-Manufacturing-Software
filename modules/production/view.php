@@ -1,9 +1,11 @@
 <?php
 $page_title = 'Manufacturing Order Details';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../config/constants.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('production', 'view');
 
@@ -27,8 +29,7 @@ $mo = $stmt->fetch();
 
 if (!$mo) {
     set_flash('error', "Manufacturing Order not found.");
-    header("Location: " . APP_URL . "/modules/production/index.php");
-    exit;
+    redirect(APP_URL . "/modules/production/index.php");
 }
 
 // Fetch Material Issues
@@ -55,6 +56,8 @@ $entriesStmt->execute([$id]);
 $entries = $entriesStmt->fetchAll();
 
 $pct = ($mo['planned_qty'] > 0) ? min(100, round(($mo['produced_qty'] / $mo['planned_qty']) * 100)) : 0;
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -64,6 +67,9 @@ $pct = ($mo['planned_qty'] > 0) ? min(100, round(($mo['produced_qty'] / $mo['pla
   </div>
   <div class="page-actions">
     <?php if ($mo['status'] !== 'completed' && $mo['status'] !== 'cancelled'): ?>
+      <a href="<?= APP_URL ?>/modules/production/edit.php?id=<?= $mo['id'] ?>" class="btn btn-secondary">
+        <span>✏️ Edit Order</span>
+      </a>
       <?php if (has_permission('production', 'issue')): ?>
         <a href="<?= APP_URL ?>/modules/production/issue.php?id=<?= $mo['id'] ?>" class="btn btn-secondary">
           <span>📦 Issue Raw Materials</span>
@@ -75,6 +81,9 @@ $pct = ($mo['planned_qty'] > 0) ? min(100, round(($mo['produced_qty'] / $mo['pla
         </a>
       <?php endif; ?>
     <?php endif; ?>
+    <a href="<?= APP_URL ?>/modules/production/print_mo.php?id=<?= $mo['id'] ?>" target="_blank" class="btn btn-secondary">
+      <span>🖨️ Print Job Traveler</span>
+    </a>
     <a href="<?= APP_URL ?>/modules/production/index.php" class="btn btn-secondary">Back to Orders</a>
   </div>
 </div>

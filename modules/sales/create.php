@@ -1,18 +1,17 @@
 <?php
 $page_title = 'Create Sales Order';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/numbering.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('sales', 'create');
 
 $db = get_db_connection();
 $company_id = current_company_id();
-
-$customers = $db->query("SELECT id, party_name, party_code, credit_limit, current_balance FROM parties WHERE company_id = {$company_id} AND party_type IN ('customer', 'both') AND status = 'active' ORDER BY party_name ASC")->fetchAll();
-$items = $db->query("SELECT id, item_code, item_name, selling_price FROM items WHERE company_id = {$company_id} AND item_type IN ('finished_good', 'semi_finished', 'service') AND status = 'active' ORDER BY item_code ASC")->fetchAll();
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -67,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $insSo->execute([
                 $company_id, $so_number, $customer_id, $order_date, $delivery_date,
-                $subtotal, $subtotal, $notes, current_user()['id']
+                $subtotal, $subtotal, $notes, current_user_id()
             ]);
             $so_id = $db->lastInsertId();
 
@@ -79,17 +78,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insLine->execute([$so_id, $l['item_id'], $l['qty'], $l['price'], $l['line_total']]);
             }
 
+            sync_party_balance($customer_id, $company_id);
+
             $db->commit();
             log_audit('sales', 'create_so', $so_id, "Created Sales Order {$so_number} for {$subtotal}");
             set_flash('success', "Sales Order {$so_number} confirmed successfully.");
-            header("Location: " . APP_URL . "/modules/sales/index.php");
-            exit;
+            redirect(APP_URL . "/modules/sales/index.php");
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Error saving Sales Order: " . $e->getMessage();
         }
     }
 }
+
+$customers = $db->query("SELECT id, party_name, party_code, credit_limit, current_balance FROM parties WHERE company_id = {$company_id} AND party_type IN ('customer', 'both') AND status = 'active' ORDER BY party_name ASC")->fetchAll();
+$items = $db->query("SELECT id, item_code, item_name, selling_price FROM items WHERE company_id = {$company_id} AND item_type IN ('finished_good', 'semi_finished', 'service') AND status = 'active' ORDER BY item_code ASC")->fetchAll();
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

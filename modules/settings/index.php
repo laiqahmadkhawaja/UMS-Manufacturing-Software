@@ -1,9 +1,11 @@
 <?php
 $page_title = 'System & Company Settings';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('settings', 'manage');
 
@@ -52,10 +54,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         log_audit('settings', 'update_company', $company_id, "Updated company profile parameters");
         set_flash('success', "Company settings updated successfully.");
-        header("Location: " . APP_URL . "/modules/settings/index.php");
-        exit;
+        redirect(APP_URL . "/modules/settings/index.php");
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

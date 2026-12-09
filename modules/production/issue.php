@@ -1,11 +1,13 @@
 <?php
 $page_title = 'Issue Materials to Production';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/inventory.php';
 require_once __DIR__ . '/../../includes/accounting.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('production', 'issue');
 
@@ -26,8 +28,7 @@ $mo = $stmt->fetch();
 
 if (!$mo) {
     set_flash('error', "Manufacturing Order not found.");
-    header("Location: " . APP_URL . "/modules/production/index.php");
-    exit;
+    redirect(APP_URL . "/modules/production/index.php");
 }
 
 // Fetch BOM components for this order
@@ -42,11 +43,12 @@ $compStmt = $db->prepare("
 $compStmt->execute([$mo['planned_qty'], $mo['bom_id']]);
 $components = $compStmt->fetchAll();
 
-// Fetch Raw Material Warehouses
+// Fetch Available Warehouses for Material Issuance
 $warehouses = $db->query("
     SELECT id, warehouse_name, warehouse_code 
     FROM warehouses 
-    WHERE company_id = {$company_id} AND warehouse_type IN ('raw_material', 'general') AND status = 'active'
+    WHERE company_id = {$company_id} AND status = 'active'
+    ORDER BY warehouse_name ASC
 ")->fetchAll();
 
 // Find default WIP warehouse
@@ -181,14 +183,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             log_audit('production', 'material_issue', $issue_id, "Issued materials value {$total_issue_cost} to MO {$mo['order_number']}");
             set_flash('success', "Material Issue Voucher {$issue_number} posted successfully.");
-            header("Location: " . APP_URL . "/modules/production/view.php?id=" . $mo_id);
-            exit;
+            redirect(APP_URL . "/modules/production/view.php?id=" . $mo_id);
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Issuance failed: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

@@ -1,10 +1,11 @@
 <?php
 $page_title = 'Item Types';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
-require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('items', 'view');
 
@@ -12,11 +13,11 @@ $db = get_db_connection();
 $company_id = current_company_id();
 
 // Handle Delete
-if (isset($_GET['delete_id'])) {
+if (isset($_REQUEST['delete_id'])) {
     validate_csrf_request();
     require_permission('items', 'delete');
 
-    $del_id = (int)$_GET['delete_id'];
+    $del_id = (int)$_REQUEST['delete_id'];
 
     // Check system flag
     $stmt = $db->prepare("SELECT type_code, is_system FROM item_types WHERE id = ? AND company_id = ?");
@@ -42,8 +43,7 @@ if (isset($_GET['delete_id'])) {
             set_flash('success', "Item type deleted successfully.");
         }
     }
-    header("Location: " . APP_URL . "/modules/item_types/index.php");
-    exit;
+    redirect(APP_URL . "/modules/item_types/index.php");
 }
 
 // Handle Add / Edit POST
@@ -77,8 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $upd->execute([$type_name, $type_code, $description, $type_id, $company_id]);
                 log_audit('item_types', 'edit', $type_id, "Updated item type {$type_code}");
                 set_flash('success', "Item type updated successfully.");
-                header("Location: " . APP_URL . "/modules/item_types/index.php");
-                exit;
+                redirect(APP_URL . "/modules/item_types/index.php");
             }
         } else {
             // Insert
@@ -95,8 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $new_id = $db->lastInsertId();
                 log_audit('item_types', 'create', $new_id, "Created item type {$type_code}");
                 set_flash('success', "Item type created successfully.");
-                header("Location: " . APP_URL . "/modules/item_types/index.php");
-                exit;
+                redirect(APP_URL . "/modules/item_types/index.php");
             }
         }
     }
@@ -111,6 +109,8 @@ $item_types = $db->query("
     GROUP BY t.id
     ORDER BY t.is_system DESC, t.type_name ASC
 ")->fetchAll();
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -135,6 +135,42 @@ $item_types = $db->query("
     </ul>
   </div>
 <?php endif; ?>
+
+<!-- Inline Expandable Form: Add / Edit Type -->
+<div id="typeFormSection" class="card" style="display:none; margin-bottom:1.5rem; border:1px solid #3b82f6; box-shadow:0 4px 16px rgba(59,130,246,0.12);">
+  <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; background:rgba(59,130,246,0.04); border-bottom:1px solid rgba(59,130,246,0.15);">
+    <h3 class="card-title" id="typeFormTitle" style="color:#1d4ed8; margin:0;">➕ Create Item Type</h3>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="hideTypeForm()">✕ Cancel</button>
+  </div>
+  <form method="POST" action="<?= APP_URL ?>/modules/item_types/index.php">
+    <?= csrf_field() ?>
+    <input type="hidden" name="type_id" id="edit_type_id" value="0">
+
+    <div class="card-body">
+      <div class="grid grid-2" style="gap:1rem; margin-bottom:1rem;">
+        <div class="form-group">
+          <label class="form-label" for="t_name">Item Type Name <span style="color:var(--danger)">*</span></label>
+          <input type="text" id="t_name" name="type_name" class="form-control" placeholder="e.g. Chemical Additive" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="t_code">Type Code</label>
+          <input type="text" id="t_code" name="type_code" class="form-control" placeholder="e.g. chemical_additive (auto-generated if empty)">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="t_desc">Description / Application</label>
+        <textarea id="t_desc" name="description" class="form-control" rows="2" placeholder="Describe operational treatment for this type..."></textarea>
+      </div>
+    </div>
+
+    <div class="card-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; background:rgba(0,0,0,0.01);">
+      <button type="button" class="btn btn-secondary" onclick="hideTypeForm()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="typeSubmitBtn">Save Type</button>
+    </div>
+  </form>
+</div>
 
 <div class="card">
   <div class="card-body" style="padding: 0;">
@@ -180,56 +216,24 @@ $item_types = $db->query("
   </div>
 </div>
 
-<!-- Modal: Add / Edit Type -->
-<div class="modal-backdrop" id="modalType">
-  <div class="modal-dialog">
-    <div class="modal-header">
-      <h3 class="modal-title" id="typeModalTitle">Create Item Type</h3>
-      <button type="button" class="modal-close" onclick="closeModal('modalType')">&times;</button>
-    </div>
-    <form method="POST" action="<?= APP_URL ?>/modules/item_types/index.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="type_id" id="edit_type_id" value="0">
-
-      <div class="modal-body">
-        <div class="form-group">
-          <label class="form-label" for="t_name">Item Type Name <span style="color:var(--danger)">*</span></label>
-          <input type="text" id="t_name" name="type_name" class="form-control" placeholder="e.g. Chemical Additive" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="t_code">Type Code</label>
-          <input type="text" id="t_code" name="type_code" class="form-control" placeholder="e.g. chemical_additive (auto-generated if empty)">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="t_desc">Description / Application</label>
-          <textarea id="t_desc" name="description" class="form-control" rows="2" placeholder="Describe operational treatment for this type..."></textarea>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modalType')">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="typeSubmitBtn">Save Type</button>
-      </div>
-    </form>
-  </div>
-</div>
-
 <script>
 function openAddTypeModal() {
-  document.getElementById('typeModalTitle').innerText = 'Create Item Type';
+  document.getElementById('typeFormTitle').innerText = '➕ Create Item Type';
   document.getElementById('typeSubmitBtn').innerText = 'Create Item Type';
   document.getElementById('edit_type_id').value = '0';
   document.getElementById('t_name').value = '';
   document.getElementById('t_code').value = '';
   document.getElementById('t_desc').value = '';
   document.getElementById('t_code').readOnly = false;
-  openModal('modalType');
+
+  const sec = document.getElementById('typeFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('t_name').focus(), 150);
 }
 
 function openEditTypeModal(t) {
-  document.getElementById('typeModalTitle').innerText = 'Edit Item Type: ' + t.type_name;
+  document.getElementById('typeFormTitle').innerText = '✏️ Edit Item Type: ' + t.type_name;
   document.getElementById('typeSubmitBtn').innerText = 'Update Item Type';
   document.getElementById('edit_type_id').value = t.id;
   document.getElementById('t_name').value = t.type_name;
@@ -240,7 +244,15 @@ function openEditTypeModal(t) {
   } else {
     document.getElementById('t_code').readOnly = false;
   }
-  openModal('modalType');
+
+  const sec = document.getElementById('typeFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('t_name').focus(), 150);
+}
+
+function hideTypeForm() {
+  document.getElementById('typeFormSection').style.display = 'none';
 }
 </script>
 

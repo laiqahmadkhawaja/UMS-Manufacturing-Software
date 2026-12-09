@@ -1,13 +1,87 @@
 <?php
 $page_title = 'Universal Item Master';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
+require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/audit.php';
 
 require_permission('items', 'view');
 
 $db = get_db_connection();
 $company_id = current_company_id();
+
+// Handle Delete with Strict Dependency Check
+if (isset($_GET['delete_id'])) {
+    validate_csrf_request();
+    require_permission('items', 'delete');
+
+    $del_id = (int)$_GET['delete_id'];
+
+    $itemStmt = $db->prepare("SELECT item_code, item_name FROM items WHERE id = ? AND company_id = ?");
+    $itemStmt->execute([$del_id, $company_id]);
+    $item = $itemStmt->fetch();
+
+    if (!$item) {
+        set_flash('error', "Item not found.");
+    } else {
+        $deps = [];
+
+        // Check stock balances
+        $chkStock = $db->prepare("SELECT SUM(physical_qty) FROM stock_balances WHERE item_id = ? AND company_id = ?");
+        $chkStock->execute([$del_id, $company_id]);
+        $qty = (float)$chkStock->fetchColumn();
+        if ($qty > 0) $deps[] = "physical stock on hand ({$qty})";
+
+        // Check stock movements
+        $chkMove = $db->prepare("SELECT COUNT(*) FROM stock_movements WHERE item_id = ? AND company_id = ?");
+        $chkMove->execute([$del_id, $company_id]);
+        $moves = (int)$chkMove->fetchColumn();
+        if ($moves > 0) $deps[] = "{$moves} stock ledger movement(s)";
+
+        // Check BOM output or components
+        $chkBOMOut = $db->prepare("SELECT COUNT(*) FROM boms WHERE output_item_id = ? AND company_id = ?");
+        $chkBOMOut->execute([$del_id, $company_id]);
+        $bomOut = (int)$chkBOMOut->fetchColumn();
+        if ($bomOut > 0) $deps[] = "output of {$bomOut} BOM recipe(s)";
+
+        $chkBOMComp = $db->prepare("SELECT COUNT(*) FROM bom_components WHERE component_item_id = ?");
+        $chkBOMComp->execute([$del_id]);
+        $bomComp = (int)$chkBOMComp->fetchColumn();
+        if ($bomComp > 0) $deps[] = "ingredient in {$bomComp} BOM component line(s)";
+
+        // Check MOs
+        $chkMO = $db->prepare("SELECT COUNT(*) FROM manufacturing_orders WHERE product_item_id = ? AND company_id = ?");
+        $chkMO->execute([$del_id, $company_id]);
+        $mos = (int)$chkMO->fetchColumn();
+        if ($mos > 0) $deps[] = "{$mos} manufacturing order(s)";
+
+        // Check POs
+        $chkPO = $db->prepare("SELECT COUNT(*) FROM purchase_order_items WHERE item_id = ?");
+        $chkPO->execute([$del_id]);
+        $pos = (int)$chkPO->fetchColumn();
+        if ($pos > 0) $deps[] = "{$pos} purchase order line(s)";
+
+        // Check SOs
+        $chkSO = $db->prepare("SELECT COUNT(*) FROM sales_order_items WHERE item_id = ?");
+        $chkSO->execute([$del_id]);
+        $sos = (int)$chkSO->fetchColumn();
+        if ($sos > 0) $deps[] = "{$sos} sales order line(s)";
+
+        if (!empty($deps)) {
+            set_flash('error', "Cannot delete item '{$item['item_code']}': Dependent on " . implode(', ', $deps) . ". You can deactivate the item instead.");
+        } else {
+            // Independent: safe to delete
+            $db->prepare("DELETE FROM stock_balances WHERE item_id = ? AND company_id = ?")->execute([$del_id, $company_id]);
+            $del = $db->prepare("DELETE FROM items WHERE id = ? AND company_id = ?");
+            $del->execute([$del_id, $company_id]);
+            log_audit('items', 'delete', $del_id, "Deleted independent item {$item['item_code']}");
+            set_flash('success', "Item '{$item['item_code']}' deleted successfully.");
+        }
+    }
+    redirect(APP_URL . "/modules/items/index.php");
+}
 
 $type_filter = trim($_GET['type'] ?? '');
 $search = trim($_GET['q'] ?? '');
@@ -46,6 +120,8 @@ $query .= " GROUP BY i.id ORDER BY i.item_code ASC";
 $stmt = $db->prepare($query);
 $stmt->execute($params);
 $items = $stmt->fetchAll();
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -146,6 +222,14 @@ $items = $stmt->fetchAll();
                 </td>
                 <td>
                   <a href="<?= APP_URL ?>/modules/items/edit.php?id=<?= $item['id'] ?>" class="btn btn-sm btn-secondary">Edit</a>
+                  <?php if (has_permission('items', 'delete')): ?>
+                    <a href="<?= APP_URL ?>/modules/items/index.php?delete_id=<?= $item['id'] ?>&csrf_token=<?= csrf_token() ?>" 
+                       class="btn btn-sm btn-danger" 
+                       onclick="return confirm('Are you sure you want to delete item \'<?= e($item['item_code']) ?>\'? If it has dependent stock or orders, deletion will be blocked.');" 
+                       style="margin-left: 0.25rem;">
+                      Delete
+                    </a>
+                  <?php endif; ?>
                 </td>
               </tr>
             <?php endforeach; ?>

@@ -1,8 +1,10 @@
 <?php
 $page_title = 'View BOM Details';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('bom', 'view');
 
@@ -23,8 +25,7 @@ $bom = $stmt->fetch();
 
 if (!$bom) {
     set_flash('error', "BOM not found.");
-    header("Location: " . APP_URL . "/modules/bom/index.php");
-    exit;
+    redirect(APP_URL . "/modules/bom/index.php");
 }
 
 $compStmt = $db->prepare("
@@ -41,6 +42,8 @@ $total_material = 0.0;
 foreach ($components as $c) {
     $total_material += (float)$c['subtotal_cost'];
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -49,6 +52,11 @@ foreach ($components as $c) {
     <p class="page-subtitle">Product: <?= e($bom['item_code']) ?> - <?= e($bom['item_name']) ?> &bull; Version <?= e($bom['bom_version']) ?></p>
   </div>
   <div class="page-actions">
+    <?php if (has_permission('bom', 'edit')): ?>
+      <a href="<?= APP_URL ?>/modules/bom/edit.php?id=<?= $bom['id'] ?>" class="btn btn-secondary">
+        <span>✏️ Edit BOM</span>
+      </a>
+    <?php endif; ?>
     <?php if (has_permission('production', 'create')): ?>
       <a href="<?= APP_URL ?>/modules/production/create.php?bom_id=<?= $bom['id'] ?>" class="btn btn-primary">
         <span>🏭 Create Manufacturing Order</span>

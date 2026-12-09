@@ -79,7 +79,12 @@ $boms = $stmt->fetchAll();
                   <span class="badge badge-success"><?= strtoupper(e($b['status'])) ?></span>
                 </td>
                 <td>
-                  <a href="<?= APP_URL ?>/modules/bom/view.php?id=<?= $b['id'] ?>" class="btn btn-sm btn-secondary">View Details</a>
+                  <div style="display: flex; gap: 0.35rem;">
+                    <a href="<?= APP_URL ?>/modules/bom/view.php?id=<?= $b['id'] ?>" class="btn btn-sm btn-secondary">View</a>
+                    <?php if (has_permission('bom', 'edit')): ?>
+                      <a href="<?= APP_URL ?>/modules/bom/edit.php?id=<?= $b['id'] ?>" class="btn btn-sm btn-secondary">Edit</a>
+                    <?php endif; ?>
+                  </div>
                 </td>
               </tr>
             <?php endforeach; ?>

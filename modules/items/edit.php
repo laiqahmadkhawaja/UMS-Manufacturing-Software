@@ -1,10 +1,12 @@
 <?php
 $page_title = 'Edit Item';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../config/constants.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('items', 'edit');
 
@@ -18,8 +20,7 @@ $item = $stmt->fetch();
 
 if (!$item) {
     set_flash('error', "Item not found.");
-    header("Location: " . APP_URL . "/modules/items/index.php");
-    exit;
+    redirect(APP_URL . "/modules/items/index.php");
 }
 
 $item_types = $db->query("SELECT * FROM item_types WHERE company_id = {$company_id} ORDER BY is_system DESC, type_name ASC")->fetchAll();
@@ -61,10 +62,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         log_audit('items', 'edit', $id, "Updated item {$item['item_code']}");
         set_flash('success', "Item {$item['item_code']} updated successfully.");
-        header("Location: " . APP_URL . "/modules/items/index.php");
-        exit;
+        redirect(APP_URL . "/modules/items/index.php");
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -104,12 +106,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
       </div>
 
+      <?php include __DIR__ . '/../../includes/modals_quick_masters.php'; ?>
+
       <div class="form-row form-row-3">
         <!-- Item Type with Quick Add Button -->
         <div class="form-group">
           <div class="field-label-row">
             <label class="form-label" for="item_type">Item Type <span style="color:var(--danger)">*</span></label>
-            <button type="button" class="btn btn-xs btn-secondary" onclick="openModal('modalAddType')">➕ Add Type</button>
+            <button type="button" class="btn btn-xs btn-secondary" onclick="openQuickMaster('quickAddType')">➕ Add Type</button>
           </div>
           <select id="item_type" name="item_type" class="form-select" required>
             <?php foreach ($item_types as $t): ?>
@@ -124,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-group">
           <div class="field-label-row">
             <label class="form-label" for="category_id">Category</label>
-            <button type="button" class="btn btn-xs btn-secondary" onclick="openModal('modalAddCategory')">➕ Add Category</button>
+            <button type="button" class="btn btn-xs btn-secondary" onclick="openQuickMaster('quickAddCategory')">➕ Add Category</button>
           </div>
           <select id="category_id" name="category_id" class="form-select">
             <option value="">-- None / General --</option>
@@ -138,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-group">
           <div class="field-label-row">
             <label class="form-label" for="base_unit_id">Base Unit <span style="color:var(--danger)">*</span></label>
-            <button type="button" class="btn btn-xs btn-secondary" onclick="openModal('modalAddUnit')">➕ Add Unit</button>
+            <button type="button" class="btn btn-xs btn-secondary" onclick="openQuickMaster('quickAddUnit')">➕ Add Unit</button>
           </div>
           <select id="base_unit_id" name="base_unit_id" class="form-select" required>
             <?php foreach ($units as $u): ?>
@@ -187,7 +191,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </form>
   </div>
 </div>
-
-<?php include __DIR__ . '/../../includes/modals_quick_masters.php'; ?>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -20,7 +20,7 @@ $page_title = $page_title ?? 'Dashboard';
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
   <title><?= e($page_title) ?> - <?= e(APP_SHORT_NAME) ?></title>
-  <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/app.css">
+  <link rel="stylesheet" href="<?= APP_URL ?>/assets/css/app.css?v=<?= filemtime(__DIR__ . '/../assets/css/app.css') ?>">
   <script>window.APP_URL = "<?= APP_URL ?>";</script>
 </head>
 <body>

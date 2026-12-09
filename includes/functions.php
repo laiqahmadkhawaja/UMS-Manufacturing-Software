@@ -3,6 +3,8 @@
  * Global Utility Functions
  */
 
+require_once __DIR__ . '/../config/app.php';
+
 function e($string) {
     return htmlspecialchars((string)$string, ENT_QUOTES, 'UTF-8');
 }
@@ -57,10 +59,63 @@ function set_flash($type, $message) {
     $_SESSION['flash_' . $type] = $message;
 }
 
+function redirect($url) {
+    if (ob_get_level()) {
+        ob_clean();
+    }
+    header("Location: " . $url);
+    exit;
+}
 
 function slugify($text, $divider = '_') {
     $text = preg_replace('~[^\pL\d]+~u', $divider, $text);
     $text = trim($text, $divider);
     $text = preg_replace('~-+~', $divider, $text);
     return strtolower($text ?: 'n_a');
+}
+
+/**
+ * Synchronize and recalculate counterparty running balance from all transactions
+ */
+function sync_party_balance($party_id, $company_id = null) {
+    $db = get_db_connection();
+    if (!$company_id && function_exists('current_company_id')) {
+        $company_id = current_company_id();
+    }
+    if (!$company_id) $company_id = 1;
+
+    $pStmt = $db->prepare("SELECT opening_balance FROM parties WHERE id = ? AND company_id = ?");
+    $pStmt->execute([$party_id, $company_id]);
+    $party = $pStmt->fetch();
+    if (!$party) return false;
+
+    $opening = (float)$party['opening_balance'];
+
+    // Total Purchases (credits to supplier)
+    $poStmt = $db->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM purchase_orders WHERE company_id = ? AND supplier_id = ? AND status != 'cancelled'");
+    $poStmt->execute([$company_id, $party_id]);
+    $total_purchases = (float)$poStmt->fetchColumn();
+
+    // Total Sales Orders (debits to customer)
+    $soStmt = $db->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM sales_orders WHERE company_id = ? AND customer_id = ? AND status != 'cancelled'");
+    $soStmt->execute([$company_id, $party_id]);
+    $total_sales = (float)$soStmt->fetchColumn();
+
+    // Total Payments to Supplier (debit to party ledger, reduces payable)
+    $pmtStmt = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE company_id = ? AND party_id = ? AND payment_type = 'payment'");
+    $pmtStmt->execute([$company_id, $party_id]);
+    $total_payments = (float)$pmtStmt->fetchColumn();
+
+    // Total Receipts from Customer (credit to party ledger, reduces receivable)
+    $recStmt = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE company_id = ? AND party_id = ? AND payment_type = 'receipt'");
+    $recStmt->execute([$company_id, $party_id]);
+    $total_receipts = (float)$recStmt->fetchColumn();
+
+    // Net balance = opening + debits (sales + payments) - credits (purchases + receipts)
+    $current_balance = $opening + ($total_sales + $total_payments) - ($total_purchases + $total_receipts);
+
+    $upd = $db->prepare("UPDATE parties SET current_balance = ?, updated_at = NOW() WHERE id = ? AND company_id = ?");
+    $upd->execute([$current_balance, $party_id, $company_id]);
+
+    return $current_balance;
 }

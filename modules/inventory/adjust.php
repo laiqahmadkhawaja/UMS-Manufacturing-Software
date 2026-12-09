@@ -1,10 +1,12 @@
 <?php
 $page_title = 'Stock Adjustment';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/inventory.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('inventory', 'adjust');
 
@@ -49,13 +51,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             log_audit('inventory', 'adjust', $ref_number, "Stock adjusted: {$adjustment_type} {$quantity} units. Reason: {$reason}");
             set_flash('success', "Stock adjustment {$ref_number} recorded successfully.");
-            header("Location: " . APP_URL . "/modules/inventory/index.php");
-            exit;
+            redirect(APP_URL . "/modules/inventory/index.php");
         } catch (Exception $e) {
             $errors[] = "Adjustment failed: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

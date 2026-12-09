@@ -1,10 +1,11 @@
 <?php
 $page_title = 'Manage Categories';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
-require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('items', 'view');
 
@@ -12,11 +13,11 @@ $db = get_db_connection();
 $company_id = current_company_id();
 
 // Handle Delete
-if (isset($_GET['delete_id'])) {
+if (isset($_REQUEST['delete_id'])) {
     validate_csrf_request();
     require_permission('items', 'delete');
 
-    $del_id = (int)$_GET['delete_id'];
+    $del_id = (int)$_REQUEST['delete_id'];
 
     // Check if items use this category
     $chk = $db->prepare("SELECT COUNT(*) FROM items WHERE category_id = ? AND company_id = ?");
@@ -31,8 +32,7 @@ if (isset($_GET['delete_id'])) {
         log_audit('categories', 'delete', $del_id, "Deleted category ID {$del_id}");
         set_flash('success', "Category deleted successfully.");
     }
-    header("Location: " . APP_URL . "/modules/categories/index.php");
-    exit;
+    redirect(APP_URL . "/modules/categories/index.php");
 }
 
 // Handle Add / Edit POST
@@ -66,8 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $upd->execute([$category_name, $category_code, $description, $cat_id, $company_id]);
                 log_audit('categories', 'edit', $cat_id, "Updated category {$category_code}");
                 set_flash('success', "Category updated successfully.");
-                header("Location: " . APP_URL . "/modules/categories/index.php");
-                exit;
+                redirect(APP_URL . "/modules/categories/index.php");
             }
         } else {
             // Insert
@@ -84,8 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $new_id = $db->lastInsertId();
                 log_audit('categories', 'create', $new_id, "Created category {$category_code}");
                 set_flash('success', "Category created successfully.");
-                header("Location: " . APP_URL . "/modules/categories/index.php");
-                exit;
+                redirect(APP_URL . "/modules/categories/index.php");
             }
         }
     }
@@ -112,6 +110,8 @@ $query .= " GROUP BY c.id ORDER BY c.category_name ASC";
 $stmt = $db->prepare($query);
 $stmt->execute($params);
 $categories = $stmt->fetchAll();
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -136,6 +136,42 @@ $categories = $stmt->fetchAll();
     </ul>
   </div>
 <?php endif; ?>
+
+<!-- Inline Expandable Form: Add / Edit Category -->
+<div id="categoryFormSection" class="card" style="display:none; margin-bottom:1.5rem; border:1px solid #3b82f6; box-shadow:0 4px 16px rgba(59,130,246,0.12);">
+  <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; background:rgba(59,130,246,0.04); border-bottom:1px solid rgba(59,130,246,0.15);">
+    <h3 class="card-title" id="catFormTitle" style="color:#1d4ed8; margin:0;">➕ Create Category</h3>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="hideCategoryForm()">✕ Cancel</button>
+  </div>
+  <form method="POST" action="<?= APP_URL ?>/modules/categories/index.php">
+    <?= csrf_field() ?>
+    <input type="hidden" name="category_id" id="edit_cat_id" value="0">
+
+    <div class="card-body">
+      <div class="grid grid-2" style="gap:1rem; margin-bottom:1rem;">
+        <div class="form-group">
+          <label class="form-label" for="cat_name">Category Name <span style="color:var(--danger)">*</span></label>
+          <input type="text" id="cat_name" name="category_name" class="form-control" placeholder="e.g. Aluminum Alloys" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="cat_code">Category Code</label>
+          <input type="text" id="cat_code" name="category_code" class="form-control" placeholder="e.g. CAT-ALUM (auto-generated if empty)">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="cat_desc">Description / Scope</label>
+        <textarea id="cat_desc" name="description" class="form-control" rows="2" placeholder="Brief description of items grouped here..."></textarea>
+      </div>
+    </div>
+
+    <div class="card-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; background:rgba(0,0,0,0.01);">
+      <button type="button" class="btn btn-secondary" onclick="hideCategoryForm()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="catSubmitBtn">Save Category</button>
+    </div>
+  </form>
+</div>
 
 <!-- Search Bar -->
 <div class="card" style="margin-bottom: 1rem;">
@@ -200,61 +236,37 @@ $categories = $stmt->fetchAll();
   </div>
 </div>
 
-<!-- Modal: Add / Edit Category -->
-<div class="modal-backdrop" id="modalCategory">
-  <div class="modal-dialog">
-    <div class="modal-header">
-      <h3 class="modal-title" id="catModalTitle">Create Category</h3>
-      <button type="button" class="modal-close" onclick="closeModal('modalCategory')">&times;</button>
-    </div>
-    <form method="POST" action="<?= APP_URL ?>/modules/categories/index.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="category_id" id="edit_cat_id" value="0">
-
-      <div class="modal-body">
-        <div class="form-group">
-          <label class="form-label" for="category_name">Category Name <span style="color:var(--danger)">*</span></label>
-          <input type="text" id="cat_name" name="category_name" class="form-control" placeholder="e.g. Aluminum Alloys" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="category_code">Category Code</label>
-          <input type="text" id="cat_code" name="category_code" class="form-control" placeholder="e.g. CAT-ALUM (auto-generated if empty)">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="cat_desc">Description / Scope</label>
-          <textarea id="cat_desc" name="description" class="form-control" rows="2" placeholder="Brief description of items grouped here..."></textarea>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modalCategory')">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="catSubmitBtn">Save Category</button>
-      </div>
-    </form>
-  </div>
-</div>
-
 <script>
 function openAddCategoryModal() {
-  document.getElementById('catModalTitle').innerText = 'Create Category';
+  document.getElementById('catFormTitle').innerText = '➕ Create Category';
   document.getElementById('catSubmitBtn').innerText = 'Create Category';
   document.getElementById('edit_cat_id').value = '0';
   document.getElementById('cat_name').value = '';
   document.getElementById('cat_code').value = '';
   document.getElementById('cat_desc').value = '';
-  openModal('modalCategory');
+
+  const sec = document.getElementById('categoryFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('cat_name').focus(), 150);
 }
 
 function openEditCategoryModal(cat) {
-  document.getElementById('catModalTitle').innerText = 'Edit Category: ' + cat.category_name;
+  document.getElementById('catFormTitle').innerText = '✏️ Edit Category: ' + cat.category_name;
   document.getElementById('catSubmitBtn').innerText = 'Update Category';
   document.getElementById('edit_cat_id').value = cat.id;
   document.getElementById('cat_name').value = cat.category_name;
   document.getElementById('cat_code').value = cat.category_code;
   document.getElementById('cat_desc').value = cat.description || '';
-  openModal('modalCategory');
+
+  const sec = document.getElementById('categoryFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('cat_name').focus(), 150);
+}
+
+function hideCategoryForm() {
+  document.getElementById('categoryFormSection').style.display = 'none';
 }
 </script>
 

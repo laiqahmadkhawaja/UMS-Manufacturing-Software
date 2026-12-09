@@ -1,10 +1,12 @@
 <?php
 $page_title = 'Warehouse Stock Transfer';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/inventory.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('inventory', 'transfer');
 
@@ -73,14 +75,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             log_audit('inventory', 'transfer', $ref_number, "Transferred {$transfer_qty} units of item #{$item_id} from WH {$source_wh_id} to {$target_wh_id}");
             set_flash('success', "Transfer {$ref_number} completed successfully for {$transfer_qty} units.");
-            header("Location: " . APP_URL . "/modules/inventory/index.php");
-            exit;
+            redirect(APP_URL . "/modules/inventory/index.php");
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Transfer failed: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

@@ -6,8 +6,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
 if (is_logged_in()) {
-    header("Location: " . APP_URL . "/dashboard.php");
-    exit;
+    redirect(APP_URL . "/dashboard.php");
 }
 
 $error = '';
@@ -22,8 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $result = attempt_login($username, $password);
         if ($result['success']) {
-            header("Location: " . APP_URL . "/dashboard.php");
-            exit;
+            redirect(APP_URL . "/dashboard.php");
         } else {
             $error = $result['message'];
         }
@@ -112,10 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
     </form>
 
-    <div class="demo-credentials">
-      <strong>Default Admin Credentials:</strong><br>
-      Username: <code>admin</code> &bull; Password: <code>Admin@123</code>
-    </div>
+    
   </div>
 </div>
 

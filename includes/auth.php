@@ -3,16 +3,24 @@
  * Authentication Engine
  */
 
+require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/session.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/audit.php';
 
 function is_logged_in() {
-    return !empty($_SESSION['user']) && !empty($_SESSION['user']['id']);
+    return !empty($_SESSION['user']) 
+        && !empty($_SESSION['user']['id']) 
+        && !empty($_SESSION['user']['role_slug']);
 }
 
 function current_user() {
     return $_SESSION['user'] ?? null;
+}
+
+function current_user_id() {
+    return $_SESSION['user']['id'] ?? null;
 }
 
 function current_company_id() {
@@ -22,8 +30,7 @@ function current_company_id() {
 function require_auth() {
     if (!is_logged_in()) {
         $_SESSION['flash_error'] = "Your session has expired. Please log in.";
-        header("Location: " . APP_URL . "/login.php");
-        exit;
+        redirect(APP_URL . "/login.php");
     }
 }
 

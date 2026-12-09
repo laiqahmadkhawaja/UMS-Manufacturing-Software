@@ -1,10 +1,12 @@
 <?php
 $page_title = 'Create Purchase Order';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/numbering.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('purchases', 'create');
 
@@ -12,8 +14,8 @@ $db = get_db_connection();
 $company_id = current_company_id();
 
 $suppliers = $db->query("SELECT id, party_name, party_code FROM parties WHERE company_id = {$company_id} AND party_type IN ('supplier', 'both') AND status = 'active' ORDER BY party_name ASC")->fetchAll();
-$warehouses = $db->query("SELECT id, warehouse_name, warehouse_code FROM warehouses WHERE company_id = {$company_id} AND warehouse_type IN ('raw_material', 'general') AND status = 'active' ORDER BY id ASC")->fetchAll();
-$items = $db->query("SELECT id, item_code, item_name, standard_cost FROM items WHERE company_id = {$company_id} AND item_type IN ('raw_material', 'consumable', 'packaging', 'spare_part') AND status = 'active' ORDER BY item_code ASC")->fetchAll();
+$warehouses = $db->query("SELECT id, warehouse_name, warehouse_code FROM warehouses WHERE company_id = {$company_id} AND status = 'active' ORDER BY warehouse_name ASC")->fetchAll();
+$items = $db->query("SELECT id, item_code, item_name, standard_cost FROM items WHERE company_id = {$company_id} AND status = 'active' ORDER BY item_code ASC")->fetchAll();
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -82,17 +84,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insLine->execute([$po_id, $l['item_id'], $l['qty'], $l['price'], $l['line_total']]);
             }
 
+            sync_party_balance($supplier_id, $company_id);
+
             $db->commit();
             log_audit('purchases', 'create_po', $po_id, "Created PO {$po_number} for total {$subtotal}");
             set_flash('success', "Purchase Order {$po_number} created successfully.");
-            header("Location: " . APP_URL . "/modules/purchases/index.php");
-            exit;
+            redirect(APP_URL . "/modules/purchases/index.php");
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Error creating PO: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

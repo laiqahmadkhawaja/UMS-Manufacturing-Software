@@ -1,10 +1,11 @@
 <?php
 $page_title = 'Units of Measurement';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
-require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('items', 'view');
 
@@ -12,11 +13,11 @@ $db = get_db_connection();
 $company_id = current_company_id();
 
 // Handle Delete
-if (isset($_GET['delete_id'])) {
+if (isset($_REQUEST['delete_id'])) {
     validate_csrf_request();
     require_permission('items', 'delete');
 
-    $del_id = (int)$_GET['delete_id'];
+    $del_id = (int)$_REQUEST['delete_id'];
 
     // Check if items or BOM components use this unit
     $chkItems = $db->prepare("SELECT COUNT(*) FROM items WHERE (base_unit_id = ? OR purchase_unit_id = ? OR consumption_unit_id = ?) AND company_id = ?");
@@ -35,8 +36,7 @@ if (isset($_GET['delete_id'])) {
         log_audit('units', 'delete', $del_id, "Deleted unit ID {$del_id}");
         set_flash('success', "Unit deleted successfully.");
     }
-    header("Location: " . APP_URL . "/modules/units/index.php");
-    exit;
+    redirect(APP_URL . "/modules/units/index.php");
 }
 
 // Handle Add / Edit
@@ -70,8 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $upd->execute([$unit_name, $unit_symbol, $unit_type, $is_base_unit, $unit_id, $company_id]);
                 log_audit('units', 'edit', $unit_id, "Updated unit {$unit_name} ({$unit_symbol})");
                 set_flash('success', "Unit updated successfully.");
-                header("Location: " . APP_URL . "/modules/units/index.php");
-                exit;
+                redirect(APP_URL . "/modules/units/index.php");
             }
         } else {
             // Insert
@@ -88,8 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $new_id = $db->lastInsertId();
                 log_audit('units', 'create', $new_id, "Created unit {$unit_name} ({$unit_symbol})");
                 set_flash('success', "Unit created successfully.");
-                header("Location: " . APP_URL . "/modules/units/index.php");
-                exit;
+                redirect(APP_URL . "/modules/units/index.php");
             }
         }
     }
@@ -104,6 +102,8 @@ $units = $db->query("
     GROUP BY u.id
     ORDER BY u.unit_name ASC
 ")->fetchAll();
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
@@ -128,6 +128,55 @@ $units = $db->query("
     </ul>
   </div>
 <?php endif; ?>
+
+<!-- Inline Expandable Form: Add / Edit Unit -->
+<div id="unitFormSection" class="card" style="display:none; margin-bottom:1.5rem; border:1px solid #3b82f6; box-shadow:0 4px 16px rgba(59,130,246,0.12);">
+  <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; background:rgba(59,130,246,0.04); border-bottom:1px solid rgba(59,130,246,0.15);">
+    <h3 class="card-title" id="unitFormTitle" style="color:#1d4ed8; margin:0;">➕ Create Unit</h3>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="hideUnitForm()">✕ Cancel</button>
+  </div>
+  <form method="POST" action="<?= APP_URL ?>/modules/units/index.php">
+    <?= csrf_field() ?>
+    <input type="hidden" name="unit_id" id="edit_unit_id" value="0">
+
+    <div class="card-body">
+      <div class="grid grid-2" style="gap:1rem; margin-bottom:1rem;">
+        <div class="form-group">
+          <label class="form-label" for="u_name">Unit Name <span style="color:var(--danger)">*</span></label>
+          <input type="text" id="u_name" name="unit_name" class="form-control" placeholder="e.g. Kilograms, Rolls, Packets" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="u_sym">Symbol / Abbr <span style="color:var(--danger)">*</span></label>
+          <input type="text" id="u_sym" name="unit_symbol" class="form-control" placeholder="e.g. Kg, Roll, Pk" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="u_type">Measurement Type</label>
+        <select id="u_type" name="unit_type" class="form-control">
+          <option value="count">Count / Quantity</option>
+          <option value="weight">Weight (Mass)</option>
+          <option value="length">Length</option>
+          <option value="volume">Volume (Liquid/Gas)</option>
+          <option value="area">Surface Area</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="margin-top: 0.75rem;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer;">
+          <input type="checkbox" id="u_base" name="is_base_unit" value="1" checked>
+          <span>Eligible as Primary Inventory Base Unit</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; background:rgba(0,0,0,0.01);">
+      <button type="button" class="btn btn-secondary" onclick="hideUnitForm()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="unitSubmitBtn">Save Unit</button>
+    </div>
+  </form>
+</div>
 
 <div class="card">
   <div class="card-body" style="padding: 0;">
@@ -177,78 +226,39 @@ $units = $db->query("
   </div>
 </div>
 
-<!-- Modal: Add / Edit Unit -->
-<div class="modal-backdrop" id="modalUnit">
-  <div class="modal-dialog">
-    <div class="modal-header">
-      <h3 class="modal-title" id="unitModalTitle">Create Unit</h3>
-      <button type="button" class="modal-close" onclick="closeModal('modalUnit')">&times;</button>
-    </div>
-    <form method="POST" action="<?= APP_URL ?>/modules/units/index.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="unit_id" id="edit_unit_id" value="0">
-
-      <div class="modal-body">
-        <div class="form-row form-row-2">
-          <div class="form-group">
-            <label class="form-label" for="u_name">Unit Name <span style="color:var(--danger)">*</span></label>
-            <input type="text" id="u_name" name="unit_name" class="form-control" placeholder="e.g. Kilograms, Rolls, Packets" required>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="u_sym">Symbol / Abbr <span style="color:var(--danger)">*</span></label>
-            <input type="text" id="u_sym" name="unit_symbol" class="form-control" placeholder="e.g. Kg, Roll, Pk" required>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="u_type">Measurement Type</label>
-          <select id="u_type" name="unit_type" class="form-select">
-            <option value="count">Count / Quantity</option>
-            <option value="weight">Weight (Mass)</option>
-            <option value="length">Length</option>
-            <option value="volume">Volume (Liquid/Gas)</option>
-            <option value="area">Surface Area</option>
-          </select>
-        </div>
-
-        <div class="form-group" style="margin-top: 0.5rem;">
-          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
-            <input type="checkbox" id="u_base" name="is_base_unit" value="1" checked>
-            <span>Eligible as Primary Inventory Base Unit</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modalUnit')">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="unitSubmitBtn">Save Unit</button>
-      </div>
-    </form>
-  </div>
-</div>
-
 <script>
 function openAddUnitModal() {
-  document.getElementById('unitModalTitle').innerText = 'Create Unit';
+  document.getElementById('unitFormTitle').innerText = '➕ Create Unit';
   document.getElementById('unitSubmitBtn').innerText = 'Create Unit';
   document.getElementById('edit_unit_id').value = '0';
   document.getElementById('u_name').value = '';
   document.getElementById('u_sym').value = '';
   document.getElementById('u_type').value = 'count';
   document.getElementById('u_base').checked = true;
-  openModal('modalUnit');
+
+  const sec = document.getElementById('unitFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('u_name').focus(), 150);
 }
 
 function openEditUnitModal(u) {
-  document.getElementById('unitModalTitle').innerText = 'Edit Unit: ' + u.unit_name;
+  document.getElementById('unitFormTitle').innerText = '✏️ Edit Unit: ' + u.unit_name;
   document.getElementById('unitSubmitBtn').innerText = 'Update Unit';
   document.getElementById('edit_unit_id').value = u.id;
   document.getElementById('u_name').value = u.unit_name;
   document.getElementById('u_sym').value = u.unit_symbol;
   document.getElementById('u_type').value = u.unit_type;
   document.getElementById('u_base').checked = (u.is_base_unit == 1);
-  openModal('modalUnit');
+
+  const sec = document.getElementById('unitFormSection');
+  sec.style.display = 'block';
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => document.getElementById('u_name').focus(), 150);
+}
+
+function hideUnitForm() {
+  document.getElementById('unitFormSection').style.display = 'none';
 }
 </script>
 

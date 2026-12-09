@@ -1,15 +1,17 @@
 <?php
 $page_title = 'Operational Dashboard';
-require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/session.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/permissions.php';
 
 require_permission('dashboard', 'view');
 
+require_once __DIR__ . '/includes/header.php';
+
 $db = get_db_connection();
 $company_id = current_company_id();
 
-// 1. Stock Values by Warehouse Type
+// 1. Stock Values by Warehouse Type & Total Inventory
 $stockVals = $db->prepare("
     SELECT w.warehouse_type, COALESCE(SUM(sb.total_value), 0) as total_val
     FROM warehouses w
@@ -27,6 +29,7 @@ $valMap = [
 while ($row = $stockVals->fetch()) {
     $valMap[$row['warehouse_type']] = (float)$row['total_val'];
 }
+$total_inventory_value = array_sum($valMap);
 
 // 2. Total active manufacturing orders
 $moCountStmt = $db->prepare("SELECT COUNT(*) FROM manufacturing_orders WHERE company_id = ? AND status IN ('approved', 'in_progress')");
@@ -48,14 +51,68 @@ $lowStockStmt = $db->prepare("
 $lowStockStmt->execute([$company_id, $company_id]);
 $low_stock_count = (int)$lowStockStmt->fetchColumn();
 
-// 4. Payables & Receivables from Accounts
-$arStmt = $db->prepare("SELECT current_balance FROM accounts WHERE company_id = ? AND account_code = '1050'");
-$arStmt->execute([$company_id]);
-$ar_balance = (float)($arStmt->fetchColumn() ?: 0);
+// 4. Accounts Receivable (Trade Debtors from Parties & GL)
+$partyArStmt = $db->prepare("
+    SELECT COALESCE(SUM(current_balance), 0) as total_ar, COUNT(*) as cust_count
+    FROM parties 
+    WHERE company_id = ? AND party_type IN ('customer', 'both') AND current_balance > 0
+");
+$partyArStmt->execute([$company_id]);
+$arParty = $partyArStmt->fetch();
 
-$apStmt = $db->prepare("SELECT current_balance FROM accounts WHERE company_id = ? AND account_code = '2010'");
-$apStmt->execute([$company_id]);
-$ap_balance = (float)($apStmt->fetchColumn() ?: 0);
+$glArStmt = $db->prepare("SELECT current_balance FROM accounts WHERE company_id = ? AND account_code = '1050'");
+$glArStmt->execute([$company_id]);
+$glAr = (float)($glArStmt->fetchColumn() ?: 0);
+$ar_balance = max($glAr, (float)$arParty['total_ar']);
+$active_customers = (int)$arParty['cust_count'];
+
+// 5. Accounts Payable (Trade Creditors from Parties & GL)
+$partyApStmt = $db->prepare("
+    SELECT COALESCE(SUM(ABS(current_balance)), 0) as total_ap, COUNT(*) as supp_count
+    FROM parties 
+    WHERE company_id = ? AND party_type IN ('supplier', 'both') AND current_balance < 0
+");
+$partyApStmt->execute([$company_id]);
+$apParty = $partyApStmt->fetch();
+
+$glApStmt = $db->prepare("SELECT current_balance FROM accounts WHERE company_id = ? AND account_code = '2010'");
+$glApStmt->execute([$company_id]);
+$glAp = (float)($glApStmt->fetchColumn() ?: 0);
+$ap_balance = max($glAp, (float)$apParty['total_ap']);
+$active_suppliers = (int)$apParty['supp_count'];
+
+// 6. Total Sales Booked
+$salesStmt = $db->prepare("
+    SELECT COALESCE(SUM(grand_total), 0) as total_sales, COUNT(*) as sales_count
+    FROM sales_orders 
+    WHERE company_id = ? AND status != 'cancelled'
+");
+$salesStmt->execute([$company_id]);
+$salesData = $salesStmt->fetch();
+$total_sales = (float)$salesData['total_sales'];
+$total_sales_count = (int)$salesData['sales_count'];
+
+// 7. Total Procurement Booked
+$poStmt = $db->prepare("
+    SELECT COALESCE(SUM(grand_total), 0) as total_purchases, COUNT(*) as po_count
+    FROM purchase_orders 
+    WHERE company_id = ? AND status != 'cancelled'
+");
+$poStmt->execute([$company_id]);
+$poData = $poStmt->fetch();
+$total_purchases = (float)$poData['total_purchases'];
+$total_po_count = (int)$poData['po_count'];
+
+// 8. Total Operating & Factory Expenses
+$expStmt = $db->prepare("
+    SELECT COALESCE(SUM(amount), 0) as total_expenses, COUNT(*) as exp_count
+    FROM expenses 
+    WHERE company_id = ? AND status = 'paid'
+");
+$expStmt->execute([$company_id]);
+$expData = $expStmt->fetch();
+$total_expenses = (float)$expData['total_expenses'];
+$total_exp_count = (int)$expData['exp_count'];
 
 // 5. Active Manufacturing Orders List
 $activeMOs = $db->prepare("
@@ -91,6 +148,10 @@ $movements = $recentMovs->fetchAll();
     <p class="page-subtitle">Real-time status of production, factory warehouses, and financial balances</p>
   </div>
   <div class="page-actions">
+    <button type="button" class="btn btn-secondary" id="eyeToggleBtn" onclick="toggleDashboardAmounts()" title="Toggle Amount Privacy Visibility" style="display:inline-flex; align-items:center; gap:6px;">
+      <span id="eyeIcon">👁️</span>
+      <span id="eyeLabel">Show Amounts</span>
+    </button>
     <a href="<?= APP_URL ?>/modules/production/create.php" class="btn btn-primary">
       <span>➕ New Production Order</span>
     </a>
@@ -100,30 +161,90 @@ $movements = $recentMovs->fetchAll();
   </div>
 </div>
 
-<!-- KPI Metric Cards Grid -->
+<!-- 1. Commercial & Financial KPIs -->
+<div style="margin-bottom: 0.5rem; font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+  <span>💰 Financial & Commercial Position</span>
+  <small style="text-transform:none; font-weight:normal; color:var(--text-muted);">(Amounts masked by default &bull; Click 👁️ to reveal)</small>
+</div>
+<div class="kpi-grid" style="margin-bottom: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
+  <div class="kpi-card success">
+    <div class="kpi-title">Accounts Receivable (AR)</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($ar_balance) ?>">••••••••</span></div>
+    <div class="kpi-subtext">
+      <a href="<?= APP_URL ?>/modules/parties/index.php?type=customer" style="color: inherit; text-decoration: underline;">
+        <?= $active_customers ?> Customer(s) Outstanding &rarr;
+      </a>
+    </div>
+  </div>
+
+  <div class="kpi-card <?= ($ap_balance > 0) ? 'warning' : '' ?>">
+    <div class="kpi-title">Accounts Payable (AP)</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($ap_balance) ?>">••••••••</span></div>
+    <div class="kpi-subtext">
+      <a href="<?= APP_URL ?>/modules/parties/index.php?type=supplier" style="color: inherit; text-decoration: underline;">
+        <?= $active_suppliers ?> Supplier(s) Payable &rarr;
+      </a>
+    </div>
+  </div>
+
+  <div class="kpi-card" style="border-top-color: #0284c7;">
+    <div class="kpi-title">Total Sales Booked</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($total_sales) ?>">••••••••</span></div>
+    <div class="kpi-subtext">
+      <a href="<?= APP_URL ?>/modules/sales/index.php" style="color: inherit; text-decoration: underline;">
+        <?= $total_sales_count ?> Order(s) Executed &rarr;
+      </a>
+    </div>
+  </div>
+
+  <div class="kpi-card danger">
+    <div class="kpi-title">Total Expenses Paid</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($total_expenses) ?>">••••••••</span></div>
+    <div class="kpi-subtext">
+      <a href="<?= APP_URL ?>/modules/expenses/index.php" style="color: inherit; text-decoration: underline;">
+        <?= $total_exp_count ?> Expense Vouchers &rarr;
+      </a>
+    </div>
+  </div>
+
+  <div class="kpi-card" style="border-top-color: #6366f1;">
+    <div class="kpi-title">Total Procurement</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($total_purchases) ?>">••••••••</span></div>
+    <div class="kpi-subtext">
+      <a href="<?= APP_URL ?>/modules/purchases/index.php" style="color: inherit; text-decoration: underline;">
+        <?= $total_po_count ?> Purchase Order(s) &rarr;
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- 2. Manufacturing & Inventory KPIs -->
+<div style="margin-bottom: 0.5rem; font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);">
+  🏭 Factory Inventory & Production
+</div>
 <div class="kpi-grid">
   <div class="kpi-card">
+    <div class="kpi-title">Total Stock Valuation</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($total_inventory_value) ?>">••••••••</span></div>
+    <div class="kpi-subtext">Across all warehouse locations</div>
+  </div>
+
+  <div class="kpi-card">
     <div class="kpi-title">Raw Material Stock</div>
-    <div class="kpi-value"><?= format_currency($valMap['raw_material']) ?></div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($valMap['raw_material']) ?>">••••••••</span></div>
     <div class="kpi-subtext">On-hand in Raw WH</div>
   </div>
 
   <div class="kpi-card" style="border-top-color: #3b82f6;">
     <div class="kpi-title">Work In Progress (WIP)</div>
-    <div class="kpi-value"><?= format_currency($valMap['wip']) ?></div>
-    <div class="kpi-subtext">Active on shopfloor</div>
+    <div class="kpi-value"><span class="kpi-amount" data-real-amount="<?= format_currency($valMap['wip']) ?>">••••••••</span></div>
+    <div class="kpi-subtext">Active on shopfloor lines</div>
   </div>
 
-  <div class="kpi-card success">
-    <div class="kpi-title">Finished Goods Stock</div>
-    <div class="kpi-value"><?= format_currency($valMap['finished_goods']) ?></div>
-    <div class="kpi-subtext">Ready for sale & dispatch</div>
-  </div>
-
-  <div class="kpi-card <?= ($active_mos > 0) ? 'warning' : '' ?>">
-    <div class="kpi-title">Active Production Orders</div>
-    <div class="kpi-value"><?= $active_mos ?> Orders</div>
-    <div class="kpi-subtext"><?= $low_stock_count ?> items at/below reorder</div>
+  <div class="kpi-card <?= ($active_mos > 0) ? 'warning' : 'success' ?>">
+    <div class="kpi-title">Active Production & Stock</div>
+    <div class="kpi-value"><?= $active_mos ?> Orders Active</div>
+    <div class="kpi-subtext"><span class="kpi-amount" data-real-amount="<?= format_currency($valMap['finished_goods']) ?>">••••••••</span> FG &bull; <?= $low_stock_count ?> low stock</div>
   </div>
 </div>
 
@@ -178,7 +299,12 @@ $movements = $recentMovs->fetchAll();
                     <span class="badge <?= $badgeClass ?>"><?= strtoupper(str_replace('_', ' ', $mo['status'])) ?></span>
                   </td>
                   <td>
-                    <a href="<?= APP_URL ?>/modules/production/view.php?id=<?= $mo['id'] ?>" class="btn btn-sm btn-secondary">Manage</a>
+                    <div style="display: flex; gap: 0.35rem;">
+                      <a href="<?= APP_URL ?>/modules/production/view.php?id=<?= $mo['id'] ?>" class="btn btn-sm btn-secondary">Manage</a>
+                      <?php if ($mo['status'] !== 'completed' && $mo['status'] !== 'cancelled'): ?>
+                        <a href="<?= APP_URL ?>/modules/production/edit.php?id=<?= $mo['id'] ?>" class="btn btn-sm btn-secondary">Edit</a>
+                      <?php endif; ?>
+                    </div>
                   </td>
                 </tr>
               <?php endforeach; ?>
@@ -245,5 +371,42 @@ $movements = $recentMovs->fetchAll();
     </div>
   </div>
 </div>
+
+<style>
+.kpi-amount {
+  transition: all 0.2s ease-in-out;
+}
+.kpi-amount.masked {
+  letter-spacing: 0.15em;
+  opacity: 0.7;
+  font-family: monospace;
+}
+</style>
+
+<script>
+let amountsVisible = false;
+
+function toggleDashboardAmounts() {
+  amountsVisible = !amountsVisible;
+  const elements = document.querySelectorAll('.kpi-amount');
+  const eyeIcon = document.getElementById('eyeIcon');
+  const eyeLabel = document.getElementById('eyeLabel');
+
+  elements.forEach(el => {
+    if (amountsVisible) {
+      el.textContent = el.getAttribute('data-real-amount');
+      el.classList.remove('masked');
+    } else {
+      el.textContent = '••••••••';
+      el.classList.add('masked');
+    }
+  });
+
+  if (eyeIcon && eyeLabel) {
+    eyeIcon.textContent = amountsVisible ? '🙈' : '👁️';
+    eyeLabel.textContent = amountsVisible ? 'Hide Amounts' : 'Show Amounts';
+  }
+}
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

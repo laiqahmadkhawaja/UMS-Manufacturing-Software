@@ -601,4 +601,27 @@ CREATE TABLE IF NOT EXISTS `company_settings` (
   UNIQUE KEY `uk_comp_setting` (`company_id`, `setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 15. PAYMENTS & RECEIPTS (COUNTERPARTY TRANSACTIONS)
+CREATE TABLE IF NOT EXISTS `payments` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `company_id` INT UNSIGNED NOT NULL,
+  `voucher_no` VARCHAR(100) NOT NULL,
+  `payment_type` ENUM('payment', 'receipt') NOT NULL,
+  `party_id` INT UNSIGNED NOT NULL,
+  `payment_date` DATE NOT NULL,
+  `amount` DECIMAL(18, 2) NOT NULL,
+  `payment_method` ENUM('cash', 'bank_transfer', 'cheque', 'online', 'other') NOT NULL DEFAULT 'bank_transfer',
+  `reference_no` VARCHAR(100) DEFAULT NULL,
+  `bank_name` VARCHAR(150) DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_pmt_company` (`company_id`),
+  INDEX `idx_pmt_party` (`party_id`),
+  INDEX `idx_pmt_type` (`payment_type`),
+  INDEX `idx_pmt_date` (`payment_date`),
+  CONSTRAINT `fk_pmt_party` FOREIGN KEY (`party_id`) REFERENCES `parties` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

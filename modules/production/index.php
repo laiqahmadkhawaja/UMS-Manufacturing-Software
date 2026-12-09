@@ -143,6 +143,10 @@ $orders = $stmt->fetchAll();
                 <td>
                   <div style="display: flex; gap: 0.35rem;">
                     <a href="<?= APP_URL ?>/modules/production/view.php?id=<?= $mo['id'] ?>" class="btn btn-sm btn-secondary">Manage</a>
+                    <a href="<?= APP_URL ?>/modules/production/print_mo.php?id=<?= $mo['id'] ?>" target="_blank" class="btn btn-sm btn-primary" title="Print Job Traveler on New Page">🖨️ Print</a>
+                    <?php if ($mo['status'] !== 'completed' && $mo['status'] !== 'cancelled'): ?>
+                      <a href="<?= APP_URL ?>/modules/production/edit.php?id=<?= $mo['id'] ?>" class="btn btn-sm btn-secondary">Edit</a>
+                    <?php endif; ?>
                   </div>
                 </td>
               </tr>

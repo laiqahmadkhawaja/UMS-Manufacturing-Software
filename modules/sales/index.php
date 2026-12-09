@@ -27,13 +27,16 @@ $orders = $stmt->fetchAll();
     <h1 class="page-title">Sales Orders & Commercial Fulfillment</h1>
     <p class="page-subtitle">Track customer orders, sales contracts, dispatch commitments, and billing</p>
   </div>
-  <?php if (has_permission('sales', 'create')): ?>
   <div class="page-actions">
+    <a href="<?= APP_URL ?>/modules/parties/index.php?type=customer" class="btn btn-secondary">
+      <span>👥 Customer Directory</span>
+    </a>
+    <?php if (has_permission('sales', 'create')): ?>
     <a href="<?= APP_URL ?>/modules/sales/create.php" class="btn btn-primary">
       <span>➕ Create Sales Order</span>
     </a>
+    <?php endif; ?>
   </div>
-  <?php endif; ?>
 </div>
 
 <div class="card">
@@ -49,12 +52,13 @@ $orders = $stmt->fetchAll();
             <th>Status</th>
             <th>Delivery Schedule</th>
             <th>Sales Representative</th>
+            <th>Action</th>
           </tr>
         </thead>
         <tbody>
           <?php if (empty($orders)): ?>
             <tr>
-              <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">
+              <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">
                 No customer sales orders found.
               </td>
             </tr>
@@ -64,7 +68,7 @@ $orders = $stmt->fetchAll();
                 <td><strong><?= e($so['so_number']) ?></strong></td>
                 <td><?= format_date($so['order_date']) ?></td>
                 <td>
-                  <strong><?= e($so['customer_name']) ?></strong>
+                  <strong><a href="<?= APP_URL ?>/modules/parties/ledger.php?id=<?= $so['customer_id'] ?>"><?= e($so['customer_name']) ?></a></strong>
                   <div style="font-size: 0.75rem; color: var(--text-muted);"><?= e($so['customer_code']) ?></div>
                 </td>
                 <td style="font-weight: 700;"><?= format_currency($so['grand_total']) ?></td>
@@ -73,6 +77,19 @@ $orders = $stmt->fetchAll();
                 </td>
                 <td><?= format_date($so['delivery_date']) ?></td>
                 <td><?= e($so['created_by_name'] ?: 'System') ?></td>
+                <td>
+                  <div style="display: inline-flex; gap: 0.35rem;">
+                    <a href="<?= APP_URL ?>/modules/sales/print_order.php?id=<?= $so['id'] ?>" target="_blank" class="btn btn-sm btn-primary" title="Print Sales Order on New Page">
+                      🖨️ Print
+                    </a>
+                    <a href="<?= APP_URL ?>/modules/payments/create.php?type=receipt&party_id=<?= $so['customer_id'] ?>&ref=<?= urlencode($so['so_number']) ?>" class="btn btn-sm btn-success" title="Receive Customer Payment against this Order">
+                      💵 Receive
+                    </a>
+                    <a href="<?= APP_URL ?>/modules/parties/ledger.php?id=<?= $so['customer_id'] ?>" class="btn btn-sm btn-secondary" title="View Customer Ledger">
+                      Ledger
+                    </a>
+                  </div>
+                </td>
               </tr>
             <?php endforeach; ?>
           <?php endif; ?>

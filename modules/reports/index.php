@@ -47,6 +47,43 @@ $tbStmt = $db->prepare("
 ");
 $tbStmt->execute([$company_id]);
 $tbStats = $tbStmt->fetchAll();
+
+// 4. Commercial & Financial KPIs
+$partyArStmt = $db->prepare("
+    SELECT COALESCE(SUM(current_balance), 0) as total_ar, COUNT(*) as cust_count
+    FROM parties 
+    WHERE company_id = ? AND party_type IN ('customer', 'both') AND current_balance > 0
+");
+$partyArStmt->execute([$company_id]);
+$arParty = $partyArStmt->fetch();
+$ar_balance = (float)$arParty['total_ar'];
+
+$partyApStmt = $db->prepare("
+    SELECT COALESCE(SUM(ABS(current_balance)), 0) as total_ap, COUNT(*) as supp_count
+    FROM parties 
+    WHERE company_id = ? AND party_type IN ('supplier', 'both') AND current_balance < 0
+");
+$partyApStmt->execute([$company_id]);
+$apParty = $partyApStmt->fetch();
+$ap_balance = (float)$apParty['total_ap'];
+
+$salesStmt = $db->prepare("
+    SELECT COALESCE(SUM(grand_total), 0) as total_sales, COUNT(*) as sales_count
+    FROM sales_orders 
+    WHERE company_id = ? AND status != 'cancelled'
+");
+$salesStmt->execute([$company_id]);
+$salesData = $salesStmt->fetch();
+
+$poStmt = $db->prepare("
+    SELECT COALESCE(SUM(grand_total), 0) as total_purchases, COUNT(*) as po_count
+    FROM purchase_orders 
+    WHERE company_id = ? AND status != 'cancelled'
+");
+$poStmt->execute([$company_id]);
+$poData = $poStmt->fetch();
+
+$total_inventory_val = array_sum(array_column($categories, 'total_value'));
 ?>
 
 <div class="page-header">
@@ -55,7 +92,76 @@ $tbStats = $tbStmt->fetchAll();
     <p class="page-subtitle">Consolidated operational analytics for inventory, manufacturing variance, and financial status</p>
   </div>
   <div class="page-actions">
-    <button type="button" class="btn btn-secondary" onclick="window.print()">🖨️ Print Report</button>
+    <a href="<?= APP_URL ?>/modules/reports/print_report.php" target="_blank" class="btn btn-primary">
+      <span>🖨️ Print Full Report</span>
+    </a>
+  </div>
+</div>
+
+<!-- Major Executive KPIs Grid -->
+<div class="kpi-grid" style="margin-bottom: 1.5rem;">
+  <div class="kpi-card success">
+    <div class="kpi-title">Accounts Receivable (AR)</div>
+    <div class="kpi-value"><?= format_currency($ar_balance) ?></div>
+    <div class="kpi-subtext"><?= (int)$arParty['cust_count'] ?> Active Customers Due</div>
+  </div>
+
+  <div class="kpi-card <?= ($ap_balance > 0) ? 'warning' : '' ?>">
+    <div class="kpi-title">Accounts Payable (AP)</div>
+    <div class="kpi-value"><?= format_currency($ap_balance) ?></div>
+    <div class="kpi-subtext"><?= (int)$apParty['supp_count'] ?> Active Suppliers Due</div>
+  </div>
+
+  <div class="kpi-card" style="border-top-color: #059669;">
+    <div class="kpi-title">Total Inventory Valuation</div>
+    <div class="kpi-value"><?= format_currency($total_inventory_val) ?></div>
+    <div class="kpi-subtext"><?= count($categories) ?> Warehoused Categories</div>
+  </div>
+
+  <div class="kpi-card" style="border-top-color: #0284c7;">
+    <div class="kpi-title">Sales / Procurement Booked</div>
+    <div class="kpi-value"><?= format_currency($salesData['total_sales']) ?></div>
+    <div class="kpi-subtext"><?= format_currency($poData['total_purchases']) ?> Procurement Booked</div>
+  </div>
+</div>
+
+<!-- Financial & Analytical Statements Navigation Hub -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h2 class="card-title">📑 Comprehensive Financial Statements & Business Intelligence</h2>
+  </div>
+  <div class="card-body">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <a href="<?= APP_URL ?>/modules/reports/balance_sheet.php" style="text-decoration:none; color:inherit; display:block; padding:1.25rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+        <div style="font-size:1.5rem; margin-bottom:0.5rem;">⚖️</div>
+        <strong style="font-size:1rem; color:var(--text-main);">Balance Sheet</strong>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px; line-height:1.4;">Assets, liabilities, equity, and accounting equation verification.</p>
+      </a>
+
+      <a href="<?= APP_URL ?>/modules/reports/profit_loss.php" style="text-decoration:none; color:inherit; display:block; padding:1.25rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+        <div style="font-size:1.5rem; margin-bottom:0.5rem;">📈</div>
+        <strong style="font-size:1rem; color:var(--text-main);">Profit & Loss (P&L)</strong>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px; line-height:1.4;">Gross revenues, COGS, operating overheads, and net margin.</p>
+      </a>
+
+      <a href="<?= APP_URL ?>/modules/reports/trial_balance.php" style="text-decoration:none; color:inherit; display:block; padding:1.25rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+        <div style="font-size:1.5rem; margin-bottom:0.5rem;">🏛️</div>
+        <strong style="font-size:1rem; color:var(--text-main);">Trial Balance</strong>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px; line-height:1.4;">Reconciled worksheet of all debit and credit GL accounts.</p>
+      </a>
+
+      <a href="<?= APP_URL ?>/modules/reports/expense_analytics.php" style="text-decoration:none; color:inherit; display:block; padding:1.25rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+        <div style="font-size:1.5rem; margin-bottom:0.5rem;">🧾</div>
+        <strong style="font-size:1rem; color:var(--text-main);">Expense Analytics</strong>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px; line-height:1.4;">Factory overhead distributions, category shares, and top payees.</p>
+      </a>
+
+      <a href="<?= APP_URL ?>/modules/reports/sales_analytics.php" style="text-decoration:none; color:inherit; display:block; padding:1.25rem; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+        <div style="font-size:1.5rem; margin-bottom:0.5rem;">📦</div>
+        <strong style="font-size:1rem; color:var(--text-main);">Sales Analytics</strong>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:4px; line-height:1.4;">Category-wise and product-wise sales velocity, volume, and revenue.</p>
+      </a>
+    </div>
   </div>
 </div>
 

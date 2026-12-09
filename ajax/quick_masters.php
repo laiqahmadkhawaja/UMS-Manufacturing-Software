@@ -122,4 +122,87 @@ if ($action === 'add_unit') {
     ]);
 }
 
+if ($action === 'add_expense_category') {
+    $category_name = trim($_POST['category_name'] ?? '');
+
+    if (empty($category_name)) {
+        json_response(false, 'Expense Category Name is required.', [], 422);
+    }
+
+    // Ensure expense_categories table exists
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS expense_categories (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            company_id INT NOT NULL,
+            category_name VARCHAR(150) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_comp_exp_cat (company_id, category_name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    ");
+
+    $chk = $db->prepare("SELECT id, category_name FROM expense_categories WHERE company_id = ? AND category_name = ?");
+    $chk->execute([$company_id, $category_name]);
+    $existing = $chk->fetch();
+
+    if ($existing) {
+        json_response(true, "Expense Category already registered.", [
+            'id'            => $existing['id'],
+            'category_name' => $existing['category_name']
+        ]);
+    }
+
+    $ins = $db->prepare("INSERT INTO expense_categories (company_id, category_name) VALUES (?, ?)");
+    $ins->execute([$company_id, $category_name]);
+    $new_id = $db->lastInsertId();
+
+    log_audit('expenses', 'quick_create_category', $new_id, "Created expense category: {$category_name}");
+
+    json_response(true, "Expense Category '{$category_name}' added successfully.", [
+        'id'            => $new_id,
+        'category_name' => $category_name
+    ]);
+}
+
+if ($action === 'add_industry_profile') {
+    $profile_name = trim($_POST['profile_name'] ?? '');
+
+    if (empty($profile_name)) {
+        json_response(false, 'Industry Profile Name is required.', [], 422);
+    }
+
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS industry_profiles (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            profile_code VARCHAR(60) NOT NULL UNIQUE,
+            profile_name VARCHAR(120) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    ");
+
+    $profile_code = slugify($profile_name);
+
+    $chk = $db->prepare("SELECT profile_code, profile_name FROM industry_profiles WHERE profile_code = ? OR profile_name = ?");
+    $chk->execute([$profile_code, $profile_name]);
+    $existing = $chk->fetch();
+
+    if ($existing) {
+        json_response(true, "Industry Profile already exists.", [
+            'profile_code' => $existing['profile_code'],
+            'profile_name' => $existing['profile_name']
+        ]);
+    }
+
+    $ins = $db->prepare("INSERT INTO industry_profiles (profile_code, profile_name) VALUES (?, ?)");
+    $ins->execute([$profile_code, $profile_name]);
+    $new_id = $db->lastInsertId();
+
+    log_audit('companies', 'quick_create_industry', $new_id, "Created industry profile {$profile_code}: {$profile_name}");
+
+    json_response(true, "Industry Profile '{$profile_name}' added successfully.", [
+        'id'           => $new_id,
+        'profile_code' => $profile_code,
+        'profile_name' => $profile_name
+    ]);
+}
+
 json_response(false, 'Invalid action specified.', [], 400);

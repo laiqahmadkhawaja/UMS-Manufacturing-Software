@@ -1,10 +1,12 @@
 <?php
 $page_title = 'Post Journal Voucher';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/accounting.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('accounts', 'post');
 
@@ -72,13 +74,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             log_audit('accounts', 'post_jv', $result['entry_id'], "Posted JV {$result['entry_number']} for amount {$total_debit}");
             set_flash('success', "Journal Entry {$result['entry_number']} posted successfully.");
-            header("Location: " . APP_URL . "/modules/accounts/index.php");
-            exit;
+            redirect(APP_URL . "/modules/accounts/index.php");
         } catch (Exception $e) {
             $errors[] = "Posting failed: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">

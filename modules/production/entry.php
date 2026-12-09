@@ -1,11 +1,13 @@
 <?php
 $page_title = 'Record Production Entry';
-require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/permissions.php';
 require_once __DIR__ . '/../../includes/inventory.php';
 require_once __DIR__ . '/../../includes/accounting.php';
 require_once __DIR__ . '/../../includes/audit.php';
+require_once __DIR__ . '/../../includes/functions.php';
 
 require_permission('production', 'entry');
 
@@ -28,8 +30,7 @@ $mo = $stmt->fetch();
 
 if (!$mo) {
     set_flash('error', "Manufacturing Order not found.");
-    header("Location: " . APP_URL . "/modules/production/index.php");
-    exit;
+    redirect(APP_URL . "/modules/production/index.php");
 }
 
 $remaining_qty = max(0, (float)$mo['planned_qty'] - (float)$mo['produced_qty']);
@@ -147,14 +148,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             log_audit('production', 'production_entry', $entry_id, "Logged {$good_qty} units completed for MO {$mo['order_number']}");
             set_flash('success', "Production Entry {$entry_number} recorded. {$good_qty} finished units added to warehouse.");
-            header("Location: " . APP_URL . "/modules/production/view.php?id=" . $mo_id);
-            exit;
+            redirect(APP_URL . "/modules/production/view.php?id=" . $mo_id);
         } catch (Exception $e) {
             $db->rollBack();
             $errors[] = "Error posting production entry: " . $e->getMessage();
         }
     }
 }
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="page-header">
